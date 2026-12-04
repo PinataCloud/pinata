@@ -28,6 +28,7 @@ export const rejectUnsupported = (options?: UploadOptions) => {
 		options?.streamable && "streamable",
 		options?.peerAddresses && "peerAddress",
 		options?.waitForCid === false && "waitForCid(false)",
+		options?.onUploadUrl && "onUploadUrl",
 	].filter(Boolean);
 	if (unsupported.length > 0) {
 		throw new ValidationError(

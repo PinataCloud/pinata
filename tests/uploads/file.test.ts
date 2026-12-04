@@ -93,6 +93,21 @@ describe("uploadFile function", () => {
 		);
 	});
 
+	it("does not call onUploadUrl for a file up to 90 MiB, which is sent in one request and has no upload URL", async () => {
+		global.fetch = jest.fn().mockResolvedValueOnce({
+			ok: true,
+			json: jest.fn().mockResolvedValueOnce({ data: mockResponse }),
+		});
+		const onUploadUrl = jest.fn();
+
+		const result = await uploadFile(mockConfig, mockFile, "public", {
+			onUploadUrl,
+		});
+
+		expect(result).toEqual(mockResponse);
+		expect(onUploadUrl).not.toHaveBeenCalled();
+	});
+
 	it("should handle upload options for private network", async () => {
 		const mockMetadata: PinataMetadata = {
 			name: "Custom File Name",
@@ -611,6 +626,145 @@ describe("uploadFile function", () => {
 			}) as jest.Mock;
 			return calls;
 		};
+
+		describe("onUploadUrl", () => {
+			it("is told the upload's URL once the server has taken the upload, before any byte is sent", async () => {
+				const calls = script(
+					created(),
+					accepted(chunkSize),
+					accepted(largeSize, "bafyfinal"),
+					fileInfo(),
+				);
+				const told: { url: string; requestsSoFar: number }[] = [];
+
+				const result = await uploadFile(mockConfig, largeFile, "public", {
+					onUploadUrl: (url) => {
+						told.push({ url, requestsSoFar: calls.length });
+					},
+				});
+
+				expect(result).toEqual(mockResponse);
+				// Only the creation request had been made: no PATCH had sent a byte
+				expect(told).toEqual([{ url: uploadUrl, requestsSoFar: 1 }]);
+				expect(calls.map((c) => c.method)).toEqual([
+					"POST",
+					"PATCH",
+					"PATCH",
+					"GET",
+				]);
+			});
+
+			it("is told once, however many chunks and retries follow", async () => {
+				script(
+					created(),
+					accepted(chunkSize),
+					new Error("socket hang up"),
+					uploadStatus(chunkSize),
+					accepted(largeSize, "bafyfinal"),
+					fileInfo(),
+				);
+				const onUploadUrl = jest.fn();
+
+				await uploadFile(mockConfig, largeFile, "public", { onUploadUrl });
+
+				expect(onUploadUrl).toHaveBeenCalledTimes(1);
+				expect(onUploadUrl).toHaveBeenCalledWith(uploadUrl);
+			});
+
+			it("is told before the upload is registered, so the URL outlives a wait that times out", async () => {
+				let now = 0;
+				const clock = jest.spyOn(Date, "now").mockImplementation(() => {
+					now += 5 * 60 * 1000;
+					return now;
+				});
+				try {
+					script(
+						created(),
+						accepted(chunkSize),
+						new Response(null, {
+							status: 204,
+							headers: {
+								"Upload-Offset": largeSize.toString(),
+								"Upload-Status": "processing",
+							},
+						}),
+						new Response(null, {
+							status: 200,
+							headers: {
+								"Upload-Offset": largeSize.toString(),
+								"Upload-Status": "processing",
+							},
+						}),
+						new Response(null, {
+							status: 200,
+							headers: {
+								"Upload-Offset": largeSize.toString(),
+								"Upload-Status": "processing",
+							},
+						}),
+						new Response(null, {
+							status: 200,
+							headers: {
+								"Upload-Offset": largeSize.toString(),
+								"Upload-Status": "processing",
+							},
+						}),
+					);
+					const onUploadUrl = jest.fn();
+
+					const error = await uploadFile(mockConfig, largeFile, "public", {
+						onUploadUrl,
+					}).catch((e) => e);
+
+					expect(error).toBeInstanceOf(NetworkError);
+					expect(onUploadUrl).toHaveBeenCalledWith(uploadUrl);
+					expect(error.details.metadata.requestUrl).toBe(uploadUrl);
+				} finally {
+					clock.mockRestore();
+				}
+			});
+
+			it.each([
+				[
+					"throws",
+					() => {
+						throw new Error("storage is full");
+					},
+				],
+				["rejects", () => Promise.reject(new Error("storage is full"))],
+			])(
+				"never fails the upload when the callback %s",
+				async (_how, onUploadUrl) => {
+					script(
+						created(),
+						accepted(chunkSize),
+						accepted(largeSize, "bafyfinal"),
+						fileInfo(),
+					);
+
+					const result = await uploadFile(mockConfig, largeFile, "public", {
+						onUploadUrl,
+					});
+
+					expect(result).toEqual(mockResponse);
+				},
+			);
+
+			it("is not called when the server refuses to start the upload", async () => {
+				script(
+					new Response(JSON.stringify({ error: { message: "no" } }), {
+						status: 403,
+					}),
+				);
+				const onUploadUrl = jest.fn();
+
+				await expect(
+					uploadFile(mockConfig, largeFile, "public", { onUploadUrl }),
+				).rejects.toThrow();
+
+				expect(onUploadUrl).not.toHaveBeenCalled();
+			});
+		});
 
 		it("finishes with the CID from HEAD when the last chunk's response is lost", async () => {
 			const calls = script(

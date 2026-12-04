@@ -44,6 +44,16 @@ export type UploadOptions = {
 	 * `vectorize`.
 	 */
 	waitForCid?: boolean;
+	/**
+	 * Resumable uploads (files over 90 MiB) only. Called once, with the upload's URL, as soon
+	 * as the server has taken the upload, before the file's bytes are sent. Poll that URL
+	 * with HEAD (`Upload-Status`: `receiving`, `processing`, `ready` or `failed`) to follow
+	 * the upload from another page load or process, e.g. after the page was refreshed while
+	 * the upload waited to be registered. Not called for a file of 90 MiB or less, which
+	 * is sent in one request and has no such URL. What the callback throws, or rejects with,
+	 * is ignored: it never fails the upload.
+	 */
+	onUploadUrl?: (url: string) => void | Promise<void>;
 };
 
 /** The upload limits of the account (see `upload.limits()`). */
@@ -125,7 +135,13 @@ export type FolderUploadEvent = {
 /** The upload options without those folder uploads refuse */
 export type FolderUploadOptions = Omit<
 	UploadOptions,
-	"url" | "vectorize" | "car" | "streamable" | "peerAddresses" | "waitForCid"
+	| "url"
+	| "vectorize"
+	| "car"
+	| "streamable"
+	| "peerAddresses"
+	| "waitForCid"
+	| "onUploadUrl"
 > & {
 	/**
 	 * How many files send their bytes at the same time. Defaults to 4. Files whose bytes are

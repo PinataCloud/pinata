@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [unreleased]
+
+### 🚀 Features
+
+- `file()` of a large file (resumable upload): `.onUploadUrl((url) => ...)`, or the `onUploadUrl` option, is called once with the upload's URL as soon as the server has taken the upload, before any byte is sent. Keep the URL to follow the upload from another page load or process: `HEAD` it for `Upload-Status` (`receiving`, `processing`, `ready` or `failed`). Until now the URL reached the caller only in the error of a registration wait that timed out, so an app that was refreshed while an upload waited to be registered had lost it. An error thrown or rejected by the callback is ignored and never fails the upload. Not called for a file of 90 MiB or less, which is sent in one request. `folder()` refuses it, like `waitForCid(false)`: a folder is many uploads.
+
 ## [2.7.0] - 2026-11-19
 
 ### 🚀 Features

@@ -54,11 +54,26 @@ export interface ResumableOptions {
 	// online, without counting as a retry. For uploads that can be cancelled (folder
 	// uploads): otherwise it counts, so the upload fails after its retries.
 	waitOnline?: boolean;
-	// Called once the server has taken the upload: it answered the creation request with
-	// the upload's Location, or still has the upload to continue (resumeUrl). Without
-	// `inline`, no byte of the file has been sent by then.
-	onAccepted?: () => void;
+	// Called once the server has taken the upload, with its URL: it answered the creation
+	// request with the upload's Location, or still has the upload to continue (resumeUrl).
+	// Without `inline`, no byte of the file has been sent by then.
+	onAccepted?: (url: string) => void;
 }
+
+// Hands the URL of an upload to a caller's `onUploadUrl`. What the callback throws, or
+// rejects with, is ignored: a caller's bookkeeping must not fail an upload the server holds.
+export const notifyUploadUrl = (
+	callback: ((url: string) => void | Promise<void>) | undefined,
+): ((url: string) => void) | undefined =>
+	callback
+		? (url) => {
+				try {
+					Promise.resolve(callback(url)).catch(() => undefined);
+				} catch {
+					// ignored, see above
+				}
+			}
+		: undefined;
 
 // Where a resumable upload is created: `base`, asking for `cidVersion` if given
 export const creationUrl = (base: string, cidVersion?: CidVersion): string => {
@@ -113,7 +128,7 @@ export const sendResumable = async (
 				: unreachable(message, metadata);
 		}
 		if (status) {
-			onAccepted?.();
+			onAccepted?.(resumeUrl);
 			return status.offset === file.size
 				? storedFromStatus(resumeUrl, status)
 				: sendChunks(
@@ -178,7 +193,7 @@ export const sendResumable = async (
 			{ error: errorData, code: "HTTP_ERROR", metadata: errorMetadata },
 		);
 	}
-	onAccepted?.();
+	onAccepted?.(url);
 
 	// The creation request stored the body, or the whole of an empty file.
 	const offset = withBody
