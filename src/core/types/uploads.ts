@@ -46,12 +46,24 @@ export type UploadOptions = {
 	waitForCid?: boolean;
 	/**
 	 * Resumable uploads (files over 90 MiB) only. Called once, with the upload's URL, as soon
-	 * as the server has taken the upload, before the file's bytes are sent. Poll that URL
-	 * with HEAD (`Upload-Status`: `receiving`, `processing`, `ready` or `failed`) to follow
-	 * the upload from another page load or process, e.g. after the page was refreshed while
-	 * the upload waited to be registered. Not called for a file of 90 MiB or less, which
-	 * is sent in one request and has no such URL. What the callback throws, or rejects with,
-	 * is ignored: it never fails the upload.
+	 * as the server has accepted the upload (it answered the creation request with a success
+	 * and a `Location`; a relative one is resolved against the creation URL) and before any
+	 * byte is sent. Keep the URL to follow the upload from another page load or process, e.g.
+	 * after the page was refreshed while the upload waited to be registered. Not called for a
+	 * file of 90 MiB or less, which is sent in one request and has no such URL, nor when the
+	 * server refuses to start the upload. What the callback throws, or rejects with, is
+	 * ignored: it never fails the upload.
+	 *
+	 * What `HEAD` on that URL answers depends on the server behind it:
+	 * - A server that registers the file after its last byte answers `Upload-Status`:
+	 *   `receiving`, `processing`, `ready` or `failed` (with `Upload-Error` when it says why).
+	 *   The file can be looked up once it is `ready`; `Upload-Cid` holds its CID then.
+	 * - The older server registers the file with the last chunk and sends no `Upload-Status`.
+	 *   It answers `Upload-Offset` and `Upload-Length`: the upload is complete, and registered,
+	 *   when they are equal. Do not take a missing `Upload-Status` for "complete" while
+	 *   `Upload-Offset` is below `Upload-Length`: the bytes are still arriving.
+	 *
+	 * A `404` or `410` means the server no longer has the upload.
 	 */
 	onUploadUrl?: (url: string) => void | Promise<void>;
 };

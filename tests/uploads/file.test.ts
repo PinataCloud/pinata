@@ -750,6 +750,24 @@ describe("uploadFile function", () => {
 				},
 			);
 
+			it("is not called, and no byte is sent, when the server refuses with a Location (a 409)", async () => {
+				const calls = script(
+					new Response(JSON.stringify({ error: { message: "busy" } }), {
+						status: 409,
+						headers: { Location: uploadUrl },
+					}),
+				);
+				const onUploadUrl = jest.fn();
+
+				const error = await uploadFile(mockConfig, largeFile, "public", {
+					onUploadUrl,
+				}).catch((e) => e);
+
+				expect(error.statusCode).toBe(409);
+				expect(onUploadUrl).not.toHaveBeenCalled();
+				expect(calls.map((c) => c.method)).toEqual(["POST"]);
+			});
+
 			it("is not called when the server refuses to start the upload", async () => {
 				script(
 					new Response(JSON.stringify({ error: { message: "no" } }), {

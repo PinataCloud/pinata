@@ -524,7 +524,7 @@ Response: "Revoked"
     .vectorize()            // Optional AI vectorization
     .url(signedUrl)         // Optional
     .waitForCid(false)      // Optional: files over 90 MiB return once stored, before the CID is final
-    .onUploadUrl((url) => {}) // Optional: files over 90 MiB are told their upload URL (HEAD it for Upload-Status) once the server takes the upload, before any byte is sent
+    .onUploadUrl((url) => {}) // Optional: files over 90 MiB are told their upload URL once the server accepts the upload, before any byte is sent. HEAD it: Upload-Status (receiving/processing/ready/failed) on the newer server; the older one sends none: complete when Upload-Offset equals Upload-Length
 
   // Private file upload
   pinata.upload.private.file(File)

@@ -8,6 +8,10 @@ import {
 } from "../types";
 import { waitForRegistration } from "../../core/functions/uploads/tusStatus";
 import {
+	notifyUploadUrl,
+	resolveLocation,
+} from "../../core/functions/uploads/resumable";
+import {
 	encodeMetadataValue,
 	serverReason,
 } from "../../core/functions/uploads/tusMetadata";
@@ -347,15 +351,25 @@ export const useUpload = (): UseUploadReturn => {
 					);
 				}
 
-				const uploadUrl = urlReq.headers.get("Location");
-				if (!uploadUrl) {
+				const location = urlReq.headers.get("Location");
+				if (!location) {
 					throw new NetworkError("Upload URL not provided", urlReq.status, {
 						error: "No location header found",
 						code: "HTTP_ERROR",
 					});
 				}
+				// A relative Location means the same against the creation URL anywhere
+				const uploadUrl = resolveLocation(location, urlReq.url || url);
+				if (!uploadUrl) {
+					throw new NetworkError("Upload URL is not a URL", urlReq.status, {
+						error: `Location header ${JSON.stringify(location)}`,
+						code: "HTTP_ERROR",
+					});
+				}
 
 				uploadUrlRef.current = uploadUrl;
+				// Before any byte is sent; what the callback throws never fails the upload
+				notifyUploadUrl(options?.onUploadUrl)?.(uploadUrl);
 
 				// Start chunked upload
 				continueChunkedUpload();

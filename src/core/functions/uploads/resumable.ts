@@ -60,6 +60,21 @@ export interface ResumableOptions {
 	onAccepted?: (url: string) => void;
 }
 
+// The URL a Location header names. TUS lets a server answer with a relative one
+// (`/files/123`), which means the same thing against the creation request's URL anywhere,
+// while a browser would take it against the page and Node has no base at all. Undefined if
+// it is not a URL.
+export const resolveLocation = (
+	location: string,
+	base: string,
+): string | undefined => {
+	try {
+		return new URL(location, base).toString();
+	} catch {
+		return undefined;
+	}
+};
+
 // Hands the URL of an upload to a caller's `onUploadUrl`. What the callback throws, or
 // rejects with, is ignored: a caller's bookkeeping must not fail an upload the server holds.
 export const notifyUploadUrl = (
@@ -171,8 +186,12 @@ export const sendResumable = async (
 		if (signal?.aborted) throw signal.reason;
 		throw unreachable(error, { requestUrl: createUrl });
 	}
-	const url = urlReq.headers.get("Location");
-	if (!url) {
+	// A refusal is a refusal whatever headers it carries: a 409 with a Location is no upload either
+	const location = urlReq.headers.get("Location");
+	const url = location
+		? resolveLocation(location, urlReq.url || createUrl)
+		: undefined;
+	if (!urlReq.ok || !url) {
 		const errorData = await urlReq.text().catch(() => "");
 		const errorMetadata = {
 			requestUrl: urlReq.url,
@@ -188,7 +207,9 @@ export const sendResumable = async (
 			);
 		}
 		throw new NetworkError(
-			`Upload URL not provided: the server answered ${urlReq.status} without a Location header`,
+			location
+				? `Upload URL is not a URL: the server answered ${urlReq.status} with the Location header ${JSON.stringify(location)}`
+				: `Upload URL not provided: the server answered ${urlReq.status} without a Location header`,
 			urlReq.status,
 			{ error: errorData, code: "HTTP_ERROR", metadata: errorMetadata },
 		);
