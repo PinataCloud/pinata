@@ -1130,6 +1130,16 @@ describe("uploadFolder", () => {
 			);
 		});
 
+		it("refuses onUploadUrl: a folder is many uploads, each with its own URL", async () => {
+			server();
+			await expect(
+				uploadFolder(config, [{ path: "d/a.txt", file: file("a") }], "public", {
+					// @ts-expect-error: refused at compile time, and at run time for JavaScript
+					onUploadUrl: () => undefined,
+				}),
+			).rejects.toThrow("Folder uploads do not support: onUploadUrl");
+		});
+
 		it("refuses a folder id that is not a UUID", async () => {
 			const { created } = server();
 			await expect(

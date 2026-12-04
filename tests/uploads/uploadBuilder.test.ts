@@ -1,5 +1,6 @@
 import type { PinataConfig, UploadOptions } from "../../src";
 import { PrivateUpload } from "../../src/core/classes/uploads/PrivateUpload";
+import { UploadBuilder } from "../../src/core/classes/uploads/UploadBuilder";
 import { PublicUpload } from "../../src/core/classes/uploads/PublicUpload";
 import { decodeMetadata } from "./uploadMetadata";
 
@@ -94,6 +95,26 @@ describe("UploadBuilder", () => {
 		expect(JSON.parse(body?.get("keyvalues") as string)).toEqual({
 			team: "docs",
 		});
+	});
+
+	it("hands onUploadUrl to the upload as an option, leaving the options as given", async () => {
+		const upload = jest.fn(async () => "uploaded");
+		const callback = jest.fn();
+		const options: UploadOptions = { groupId: "group-1" };
+
+		const result = await new UploadBuilder<string>(
+			config,
+			upload,
+			new File(["x"], "x.txt"),
+			options,
+		).onUploadUrl(callback);
+
+		expect(result).toBe("uploaded");
+		expect(upload).toHaveBeenCalledWith(config, expect.any(File), {
+			groupId: "group-1",
+			onUploadUrl: callback,
+		});
+		expect(options).toEqual({ groupId: "group-1" });
 	});
 
 	it("lets a builder method win only for the field it sets, leaving the options as given", async () => {

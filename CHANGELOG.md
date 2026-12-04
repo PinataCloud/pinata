@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [unreleased]
+
+### 🚀 Features
+
+- `file()` of a large file (resumable upload): `.onUploadUrl((url) => ...)`, or the `onUploadUrl` option, is called once with the upload's URL as soon as the server has accepted the upload, before any byte is sent. Keep the URL to follow the upload from another page load or process with `HEAD`: a server that registers the file after its last byte answers `Upload-Status` (`receiving`, `processing`, `ready` or `failed`), while the older server sends none and answers `Upload-Offset` and `Upload-Length` (complete when they are equal). Until now the URL reached the caller only in the error of a registration wait that timed out, so an app that was refreshed while an upload waited to be registered had lost it. An error thrown or rejected by the callback is ignored and never fails the upload. Not called for a file of 90 MiB or less, which is sent in one request, nor when the server refuses to start the upload. `useUpload().upload()` takes it too. `folder()` refuses it, like `waitForCid(false)`: a folder is many uploads.
+
+### 🐛 Bug Fixes
+
+- A resumable upload whose creation request the server refuses (a 4xx or 5xx) is rejected even when the response carries a `Location` header (a 409 can): it was taken as an upload and its chunks were sent.
+- A relative `Location` (TUS allows `/files/123`) is resolved against the creation request's URL, in `file()`, `folder()` and `useUpload()`: it was used as it came, which a browser takes against the page and Node has no base for. A `Location` that is not a URL is rejected with a `NetworkError`.
+
 ## [2.7.0] - 2026-11-19
 
 ### 🚀 Features

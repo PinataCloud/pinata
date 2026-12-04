@@ -8,6 +8,7 @@ import {
 import {
 	creationUrl,
 	registerResumable,
+	notifyUploadUrl,
 	registersLater,
 	sendResumable,
 } from "./resumable";
@@ -62,6 +63,7 @@ export const uploadFile = async (
 			headers,
 			file,
 			`${fileMetadata(name, file.type)},${optionsMetadata(network, options)}`,
+			{ onAccepted: notifyUploadUrl(options?.onUploadUrl) },
 		);
 		const skipWait = registersLater(stored) && options?.waitForCid === false;
 		const registered = skipWait

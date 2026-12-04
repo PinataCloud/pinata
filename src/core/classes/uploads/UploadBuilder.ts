@@ -22,6 +22,9 @@ export class UploadBuilder<T> {
 	private carFormat: boolean | undefined;
 	private _cidVersion: CidVersion | undefined;
 	private waitCid: boolean | undefined;
+	private uploadUrlCallback:
+		| ((url: string) => void | Promise<void>)
+		| undefined;
 
 	constructor(
 		config: PinataConfig | undefined,
@@ -99,6 +102,15 @@ export class UploadBuilder<T> {
 		return this;
 	}
 
+	// See UploadOptions.onUploadUrl: `.onUploadUrl((url) => ...)` is told the URL of a
+	// resumable upload (a file over 90 MiB) as soon as the server has taken it.
+	onUploadUrl(
+		callback: (url: string) => void | Promise<void>,
+	): UploadBuilder<T> {
+		this.uploadUrlCallback = callback;
+		return this;
+	}
+
 	then<TResult1 = T, TResult2 = never>(
 		onfulfilled?:
 			| ((value: T) => TResult1 | PromiseLike<TResult1>)
@@ -143,6 +155,9 @@ export class UploadBuilder<T> {
 		}
 		if (this.waitCid !== undefined) {
 			options.waitForCid = this.waitCid;
+		}
+		if (this.uploadUrlCallback) {
+			options.onUploadUrl = this.uploadUrlCallback;
 		}
 		this.args[this.args.length - 1] = options;
 		return this.uploadFunction(this.config, ...this.args).then(
